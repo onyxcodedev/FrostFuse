@@ -383,16 +383,30 @@ kbd{
   justify-content:space-between;align-items:flex-end;
 }
 #pad .dp{
-  pointer-events:auto;touch-action:none;display:grid;
-  grid-template-columns:repeat(3,clamp(48px,13vw,60px));
-  grid-template-rows:repeat(3,clamp(48px,13vw,60px));gap:5px;
+  pointer-events:auto;touch-action:none;position:relative;
+  width:clamp(132px,38vw,172px);height:clamp(132px,38vw,172px);border-radius:50%;
+  border:2px solid rgba(141,228,255,.38);
+  background:radial-gradient(circle at 50% 42%,rgba(28,64,102,.55),rgba(6,16,32,.78));
+  box-shadow:0 8px 22px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.12);
+  user-select:none;
 }
-#pad button{
-  border:1px solid rgba(141,228,255,.32);border-radius:16px;background:rgba(8,22,42,.72);
-  backdrop-filter:blur(8px);color:#fff;font-size:19px;touch-action:none;user-select:none;
-  box-shadow:0 5px 14px rgba(0,0,0,.32);cursor:pointer;
+.stick-arr{
+  position:absolute;width:28%;height:22%;display:flex;align-items:center;justify-content:center;
+  color:rgba(220,240,255,.42);font-size:15px;pointer-events:none;transition:color .12s,text-shadow .12s;
 }
-#pad button.active,#pad button:active{transform:scale(.92);background:rgba(44,124,184,.88);border-color:#fff}
+.stick-arr[data-k="u"]{left:36%;top:7%}
+.stick-arr[data-k="d"]{left:36%;bottom:7%}
+.stick-arr[data-k="l"]{left:7%;top:39%}
+.stick-arr[data-k="r"]{right:7%;top:39%}
+.stick-arr.on{color:#fff;text-shadow:0 0 10px rgba(141,228,255,.9)}
+#stick-knob{
+  position:absolute;left:50%;top:50%;width:42%;height:42%;border-radius:50%;
+  transform:translate(-50%,-50%);pointer-events:none;
+  background:radial-gradient(circle at 35% 30%,#d7f4ff,#4fa8d4 62%,#1a4a72);
+  border:2px solid rgba(255,255,255,.55);
+  box-shadow:0 6px 16px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.45);
+}
+#pad .bomb,#pad .det{cursor:pointer;user-select:none;touch-action:none}
 .pad-right{display:flex;align-items:flex-end;gap:10px;pointer-events:none}
 #pad .bomb{
   pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
@@ -583,10 +597,12 @@ kbd{
 
 <!-- ON-SCREEN TOUCH PAD -->
 <div id="pad">
-  <div class="dp" id="dpad">
-    <span></span><button data-k="u" aria-label="Up">&#9650;</button><span></span>
-    <button data-k="l" aria-label="Left">&#9664;</button><span></span><button data-k="r" aria-label="Right">&#9654;</button>
-    <span></span><button data-k="d" aria-label="Down">&#9660;</button><span></span>
+  <div class="dp" id="dpad" role="application" aria-label="Move stick">
+    <span class="stick-arr" data-k="u" aria-hidden="true">&#9650;</span>
+    <span class="stick-arr" data-k="l" aria-hidden="true">&#9664;</span>
+    <span class="stick-arr" data-k="r" aria-hidden="true">&#9654;</span>
+    <span class="stick-arr" data-k="d" aria-hidden="true">&#9660;</span>
+    <div class="stick-knob" id="stick-knob"></div>
   </div>
   <div class="pad-right">
     <button class="det" id="pdet" type="button" aria-label="Detonate Remote Bombs">DET</button>
@@ -1998,16 +2014,48 @@ document.querySelectorAll('.sb-btn').forEach(btn=>btn.addEventListener('click', 
   else if(act==='boss'){gameMode='classic'; start(5);}
 }));
 
-const dpad=$('dpad'); let activeTouchDir=null;
-function syncDpadEl(el){
-  const k=el&&el.dataset?el.dataset.k:null; if(k===activeTouchDir) return;
-  if(activeTouchDir){const prev=dpad.querySelector(`[data-k="${activeTouchDir}"]`); if(prev) prev.classList.remove('active'); rel(activeTouchDir);}
-  activeTouchDir=k||null; if(activeTouchDir){el.classList.add('active'); press(activeTouchDir);}
+const dpad=$('dpad'), stickKnob=$('stick-knob'); let activeTouchDir=null, stickPtr=null;
+function setStickDir(k){
+  if(k===activeTouchDir) return;
+  if(activeTouchDir){
+    const prev=dpad.querySelector(`.stick-arr[data-k="${activeTouchDir}"]`);
+    if(prev) prev.classList.remove('on');
+    rel(activeTouchDir);
+  }
+  activeTouchDir=k||null;
+  if(activeTouchDir){
+    const cur=dpad.querySelector(`.stick-arr[data-k="${activeTouchDir}"]`);
+    if(cur) cur.classList.add('on');
+    press(activeTouchDir);
+  }
 }
-dpad.addEventListener('pointerdown', e=>{e.preventDefault(); e.stopPropagation(); dpad.setPointerCapture(e.pointerId); syncDpadEl(document.elementFromPoint(e.clientX,e.clientY));});
-dpad.addEventListener('pointermove', e=>{if(dpad.hasPointerCapture(e.pointerId)) syncDpadEl(document.elementFromPoint(e.clientX,e.clientY));});
-const endDpad=()=>syncDpadEl(null);
-dpad.addEventListener('pointerup', endDpad); dpad.addEventListener('pointercancel', endDpad);
+function dirFromStick(x,y){
+  const r=dpad.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+  const dx=x-cx, dy=y-cy, dist=Math.hypot(dx,dy), maxTravel=r.width*0.28;
+  let kx=dx, ky=dy;
+  if(dist>maxTravel && dist>0){kx=dx/dist*maxTravel; ky=dy/dist*maxTravel;}
+  stickKnob.style.transform=`translate(calc(-50% + ${kx.toFixed(1)}px), calc(-50% + ${ky.toFixed(1)}px))`;
+  if(dist<r.width*0.14) return null;
+  const a=Math.atan2(dy, dx);
+  if(a>=-Math.PI*0.25 && a<Math.PI*0.25) return 'r';
+  if(a>=Math.PI*0.25 && a<Math.PI*0.75) return 'd';
+  if(a>=-Math.PI*0.75 && a<-Math.PI*0.25) return 'u';
+  return 'l';
+}
+function syncStick(x,y){setStickDir(dirFromStick(x,y));}
+function endStick(){
+  stickPtr=null;
+  stickKnob.style.transform='translate(-50%,-50%)';
+  setStickDir(null);
+}
+dpad.addEventListener('pointerdown', e=>{
+  e.preventDefault(); e.stopPropagation();
+  stickPtr=e.pointerId; dpad.setPointerCapture(e.pointerId);
+  syncStick(e.clientX,e.clientY);
+});
+dpad.addEventListener('pointermove', e=>{if(stickPtr===e.pointerId) syncStick(e.clientX,e.clientY);});
+dpad.addEventListener('pointerup', e=>{if(stickPtr===e.pointerId) endStick();});
+dpad.addEventListener('pointercancel', e=>{if(stickPtr===e.pointerId) endStick();});
 $('pb').addEventListener('pointerdown', e=>{e.preventDefault(); e.stopPropagation(); drop();});
 $('pdet').addEventListener('pointerdown', e=>{e.preventDefault(); e.stopPropagation(); detonateRemote();});
 
