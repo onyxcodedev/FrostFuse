@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Frostfuse — Arctic Ember Definitive Edition</title>
+<script src="https://integration.gamepix.com/sdk/v3/gamepix.sdk.js"></script>
+<title>Frostfuse: Arctic Ember</title>
 <meta name="theme-color" content="#081529">
 <meta name="description" content="Frostfuse — a 3D arctic bomber-style arcade game. Melt blocks, outsmart frost guardians and escape through the golden portal.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23081529'/%3E%3Cpath d='M16 4c3 5 7 7 7 13a7 7 0 0 1-14 0c0-6 4-8 7-13z' fill='%23ff7b33'/%3E%3Cpath d='M16 14c1.5 2.5 3 3.5 3 6a3 3 0 0 1-6 0c0-2.5 1.5-3.5 3-6z' fill='%23ffe175'/%3E%3C/svg%3E">
@@ -506,7 +507,7 @@ kbd{
 <div id="ov" class="modal" role="dialog" aria-modal="true" aria-label="Frostfuse menu">
   <div class="card">
     <div class="ov-top-row">
-      <div class="ov-badge" id="ob">DEFINITIVE EDITION</div>
+      <div class="ov-badge" id="ob">ARCTIC EMBER EDITION</div>
       <div class="ov-best-pill" id="ob-best">BEST 0</div>
     </div>
     <h1 id="ot">FROSTFUSE</h1>
@@ -578,7 +579,7 @@ kbd{
       <div class="set-row"><div><strong>Adaptive Soundtrack</strong><small>Procedural winter marimba &amp; dynamic tension percussion</small></div><button class="toggle-btn on" id="tog-mus" type="button">ON</button></div>
       <div class="set-row"><div><strong>FPS &amp; Draw Calls Counter</strong><small>Inspect InstancedMesh performance live</small></div><button class="toggle-btn" id="tog-fps" type="button">OFF</button></div>
     </div>
-    <details class="sandbox">
+    <details class="sandbox" hidden style="display:none">
       <summary>Quick Test / Sandbox Tools</summary>
       <div class="sb-grid">
         <button class="sb-btn" data-sb="powerups" type="button">Grant All Power-Ups</button>
@@ -611,7 +612,7 @@ kbd{
 </div>
 
 <noscript><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:9;padding:20px;text-align:center;background:#081529;color:#eef7ff">Frostfuse needs JavaScript and WebGL to run. Please enable JavaScript and reload.</div></noscript>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="three.min.js"></script>
 <script>
 (function(){
 'use strict';
@@ -632,6 +633,15 @@ try{
 /* ============================================================================
    1. CONSTANTS, PRNG & SAFE PERSISTENCE
    ============================================================================ */
+// ---- GamePix SDK: every call is guarded, so the game also runs fine without the SDK ----
+const GPX={
+  ready:false, lastScore:-1, lastSend:0,
+  loaded(){ if(this.ready) return; try{ if(window.GamePix && typeof GamePix.loaded==='function'){ GamePix.loaded(); this.ready=true; } }catch(e){} },
+  score(v,force){ if(!this.ready) return; v=Math.floor(v)||0; const now=performance.now(); if(v===this.lastScore || (!force && now-this.lastSend<500)) return; this.lastScore=v; this.lastSend=now; try{ if(typeof GamePix.updateScore==='function') GamePix.updateScore(v); }catch(e){} },
+  level(n){ if(!this.ready) return; try{ if(typeof GamePix.updateLevel==='function') GamePix.updateLevel(n); }catch(e){} },
+  happy(){ if(!this.ready) return; try{ if(typeof GamePix.happyMoment==='function') GamePix.happyMoment(); }catch(e){} },
+  hook(onPause,onResume){ try{ if(window.GamePix && GamePix.events && typeof GamePix.events.on==='function'){ GamePix.events.on('pause',onPause); GamePix.events.on('resume',onResume); } }catch(e){} }
+};
 const W=15, H=13;
 const DV={u:[0,-1], d:[0,1], l:[-1,0], r:[1,0]};
 // Cached element lookup. The isConnected check keeps it safe for elements that get
@@ -1713,7 +1723,7 @@ function updBossHud(){
     const bt=$('boss-hp-txt'); if(bt) bt.textContent=`${boss.hp}/${boss.maxHp}`;
   }else bh.classList.remove('show');
 }
-function showLvCard(){
+function showLvCard(){ GPX.level(gameMode==='endless'?endlessWave:level);
   if(!lvCardEl) return;
   toastT=0; if(toastEl) toastEl.classList.remove('show');
   const bName=BIOMES[biomeIdx(level)].name;
@@ -1876,7 +1886,7 @@ function hurt(){
 }
 
 function finishRun(won){
-  state='over'; hideLvCard(); let isNewBest=false;
+  state='over'; hideLvCard(); GPX.score(score,true); let isNewBest=false;
   if(gameMode==='classic' && score>save.bestClassic){save.bestClassic=score; isNewBest=true;}
   else if(gameMode==='daily' && score>(save.bestDaily[dailyDate]||0)){save.bestDaily[dailyDate]=score; isNewBest=true;}
   else if(gameMode==='endless'){
@@ -2384,7 +2394,7 @@ function update(dt){
     clearT-=dt;
     if(clearT<=0){
       if(gameMode==='time' && level>=5){finishRun(true); return;}
-      level++; if(level>save.maxLevelEver){save.maxLevelEver=level; persist();}
+      level++; if(level>save.maxLevelEver){save.maxLevelEver=level; persist();} GPX.happy();
       build(); state='play'; hud(); showLvCard();
     }
   }
@@ -2644,7 +2654,7 @@ cv.addEventListener('touchmove', e=>{
    ============================================================================ */
 syncSettingsUI(); newP(); build(); playerMesh.visible=false; hud();
 showOv('title',{
-  badge:'DEFINITIVE EDITION',
+  badge:'ARCTIC EMBER EDITION',
   title:'FROSTFUSE',
   desc:'Melt through shifting glacial biomes, outsmart frost guardians, and escape through the golden portal.',
   cta:'Play', showRestart:false, showGuideBtn:false, showGuide:true, showSummary:false, isNewBest:false
@@ -2655,6 +2665,7 @@ function startLoop(){
   if(loopStarted) return;
   loopStarted=true;
   last=performance.now();
+  GPX.loaded();
   (function loop(now){
     requestAnimationFrame(loop);
     const dt=Math.min(0.05, (now-last)/1000); last=now;
@@ -2665,6 +2676,7 @@ function startLoop(){
     else renderer.shadowMap.autoUpdate=renderer.shadowMap.enabled;
     if(!paused) update(dt); else cam(dt);
     renderer.render(scene, camera);
+    if(state==='play') GPX.score(score);
     if(save.showFps){
       fpsFrames++; fpsAcc+=dt;
       if(fpsAcc>=0.5){
@@ -2674,6 +2686,7 @@ function startLoop(){
     }
   })(last);
 }
+GPX.hook(()=>{ if(state==='play'&&!paused) setPause(true); sysMuted=true; applyAudioGains(); }, ()=>{ sysMuted=false; applyAudioGains(); });
 if(document.readyState==='complete') startLoop();
 else window.addEventListener('load', startLoop);
 })();
